@@ -3,6 +3,21 @@ import time
 from Crypto.Cipher import AES
 from Crypto.Random import get_random_bytes
 from Crypto.Util.Padding import pad, unpad
+import argparse
+
+CZERWONY = "\033[31m"
+ZIELONY = "\033[32m"
+ZOLTY = "\033[33m"
+RESET = "\033[0m"
+
+def parse_arguments():
+    parser = argparse.ArgumentParser(
+        prog="block_cipher_speed.py",
+        description="Zapoznanie się z różnymi trybami pracy szyfratorów blokowych.",
+        epilog="Projekt zaliczeniowy Podstawy kryptografii, Bartosz Grabski 59233 '2026"
+    )
+
+    return parser.parse_args()
 
 # 1. Przygotowanie plików testowych (1 MB, 10 MB, 50 MB)
 rozmiary = {
@@ -11,7 +26,10 @@ rozmiary = {
     "duzy_50MB.bin": 50 * 1024 * 1024,
 }
 
-print("Generowanie plików testowych...")
+args = parse_arguments();
+
+print(f"{ZIELONY}INFO{RESET} Generowanie plików testowych")
+
 for nazwa, rozmiar in rozmiary.items():
     with open(nazwa, "wb") as f:
         f.write(os.urandom(rozmiar))
@@ -36,7 +54,6 @@ def utworz_szyfr(tryb):
         return AES.new(klucz, AES.MODE_CTR, nonce=nonce)
 
 
-print("\nRozpoczynam pomiary (czasy w sekundach):\n")
 print(f"{'Plik':<16} | {'Tryb':<5} | {'Szyfrowanie [s]':<16} | {'Deszyfrowanie [s]':<16}")
 print("-" * 62)
 

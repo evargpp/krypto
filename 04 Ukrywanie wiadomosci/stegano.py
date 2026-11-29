@@ -1,19 +1,3 @@
-"""
-Moduł realizujący steganografię obrazu monochromatycznego metodą LSB.
-
-W tym projekcie obraz monochromatyczny oznacza obraz w skali szarości
-(Pillow mode "L"), w którym każdy piksel ma jedną wartość jasności z zakresu
-0..255. Nie występują tu osobne kanały R, G i B.
-
-W każdym pikselu wykorzystujemy wyłącznie najmniej znaczący bit (LSB).
-Pozostałe siedem bitów wartości piksela pozostaje bez zmian.
-
-Struktura danych zapisywanych w obrazie:
-    [32-bitowa długość wiadomości w bajtach][wiadomość zakodowana jako UTF-8]
-
-Nagłówek długości pozwala odczytać wiadomość bez stosowania znaku końca.
-"""
-
 from pathlib import Path
 from PIL import Image
 
@@ -28,14 +12,6 @@ class SteganographyError(Exception):
 
 
 def load_grayscale_image(image_path):
-    """
-    Otwiera obraz i konwertuje go do skali szarości.
-
-    Konwersja do trybu "L" zapewnia jednolity sposób przetwarzania:
-    każdy piksel jest pojedynczą liczbą 0..255.
-
-    Zwracamy kopię obrazu, dzięki czemu plik źródłowy nie jest modyfikowany.
-    """
     try:
         with Image.open(image_path) as source:
             return source.convert("L")
@@ -127,63 +103,67 @@ def _read_bit(pixel_value):
     return pixel_value & 1
 
 
-def embed_message(input_image_path, output_image_path, message):
-    """
-    Osadza tekst w obrazie monochromatycznym.
-
-    Argumenty:
-        input_image_path  - ścieżka do obrazu źródłowego,
-        output_image_path - ścieżka do zapisu obrazu wynikowego,
-        message           - tekst, który ma zostać ukryty.
-
-    Tekst jest kodowany do UTF-8. Dzięki temu możliwe jest poprawne
-    przechowywanie polskich znaków, np. ą, ę, ł, ż.
-
-    Funkcja zwraca słownik z podstawowymi informacjami o operacji.
-    """
+def embed_message(input_image_path, output_image_path, message, start, length):
     if not isinstance(message, str):
         raise SteganographyError("Wiadomość musi być tekstem.")
 
-    # Kodowanie tekstu do bajtów. Długość zapisujemy w bajtach,
-    # a nie w znakach, ponieważ znaki UTF-8 mogą zajmować różną liczbę bajtów.
+    if not isinstance(start, int) or start < 0:
+        raise SteganographyError("Parametr start musi być nieujemną liczbą całkowitą.")
+
+    if not isinstance(length, int) or length < 0:
+        raise SteganographyError("Parametr length musi być nieujemną liczbą całkowitą.")
+
+    # Kodowanie tekstu do bajtów UTF-8.
     message_bytes = message.encode("utf-8")
 
-    if len(message_bytes) > MAX_MESSAGE_BYTES:
-        raise SteganographyError("Wiadomość jest zbyt długa.")
-
-    image = load_grayscale_image(input_image_path)
-    capacity = image_capacity_bytes(image)
-
-    if len(message_bytes) > capacity:
+    # Sprawdzamy, czy wiadomość zawiera wystarczającą liczbę bajtów.
+    if length > len(message_bytes):
         raise SteganographyError(
-            f"Wiadomość jest za duża. Jej rozmiar: {len(message_bytes)} B, "
-            f"maksymalna pojemność obrazu: {capacity} B."
+            f"Podana długość ({length} B) przekracza "
+            f"długość wiadomości ({len(message_bytes)} B)."
         )
 
-    # Nagłówek to 4 bajty (32 bity), zapisane w kolejności big-endian.
-    # Oznacza to, że najbardziej znaczący bajt występuje jako pierwszy.
-    header = len(message_bytes).to_bytes(4, byteorder="big")
+    # Pobieramy wyłącznie określoną liczbę bajtów wiadomości.
+    message_bytes = message_bytes[:length]
 
-    # Łączymy nagłówek z właściwą wiadomością.
-    payload = header + message_bytes
+    # Wczytujemy obraz w skali szarości.
+    image = load_grayscale_image(input_image_path)
 
-    # Zamieniamy całość na pojedyncze bity.
-    payload_bits = _bytes_to_bits(payload)
-
-    # getdata() zwraca piksele w kolejności wierszami:
-    # od lewej do prawej, a następnie od góry do dołu.
+    # Pobieramy wszystkie piksele obrazu.
     pixels = list(image.getdata())
 
-    # Modyfikujemy tylko tyle pierwszych pikseli, ile potrzeba.
-    for index, bit in enumerate(payload_bits):
-        pixels[index] = _write_bit(pixels[index], bit)
+    # Każdy bajt wymaga 8 pikseli.
+    required_pixels = length * 8
 
-    # Umieszczamy zmodyfikowane piksele w nowym obrazie.
+    # Sprawdzamy, czy wiadomość zmieści się w obrazie
+    # od wskazanego indeksu start.
+    if start + required_pixels > len(pixels):
+        raise SteganographyError(
+            f"Brak miejsca na wiadomość. "
+            f"Wymagane piksele: {required_pixels}, "
+            f"dostępne piksele: {len(pixels) - start}."
+        )
+
+    # Zamieniamy wiadomość na ciąg bitów.
+    message_bits = _bytes_to_bits(message_bytes)
+
+    # Osadzamy kolejne bity wiadomości w pikselach.
+    for index, bit in enumerate(message_bits):
+
+        # Indeks piksela uwzględnia przesunięcie start.
+        pixel_index = start + index
+
+        # Modyfikujemy wyłącznie najmniej znaczący bit.
+        pixels[pixel_index] = _write_bit(
+            pixels[pixel_index],
+            bit
+        )
+
+    # Tworzymy nowy obraz z odpowiednio zmodyfikowanymi pikselami.
     result = Image.new("L", image.size)
     result.putdata(pixels)
 
-    # PNG jest formatem bezstratnym. Nie należy zapisywać wyniku jako JPEG,
-    # ponieważ kompresja stratna mogłaby zmienić najmniej znaczące bity.
+    # Zapisujemy obraz w bezstratnym formacie PNG.
     try:
         result.save(output_image_path, format="PNG")
     except OSError as exc:
@@ -192,68 +172,57 @@ def embed_message(input_image_path, output_image_path, message):
         ) from exc
 
     return {
-        "message_bytes": len(message_bytes),
-        "capacity_bytes": capacity,
-        "used_pixels": len(payload_bits),
+        "message_bytes": length,
+        "used_pixels": required_pixels,
+        "start": start,
         "image_size": image.size,
     }
 
 
-def extract_message(image_path):
-    """
-    Odczytuje wiadomość ukrytą w obrazie.
-
-    Najpierw odczytywane są pierwsze 32 bity, z których odtwarzana jest
-    długość wiadomości. Następnie odczytywana jest dokładnie taka liczba
-    bajtów, jaka została zapisana w nagłówku.
-
-    Jeżeli nagłówek wskazuje długość większą niż pojemność obrazu,
-    zgłaszany jest błąd. Chroni to m.in. przed próbą odczytu obrazu,
-    który nie zawiera poprawnej wiadomości w przyjętym formacie.
-    """
+def extract_message(image_path, start, length):
+    # Wczytujemy obraz w skali szarości.
     image = load_grayscale_image(image_path)
+
+    # Pobieramy wartości wszystkich pikseli.
     pixels = list(image.getdata())
 
-    if len(pixels) < HEADER_SIZE_BITS:
+    # Obliczamy liczbę pikseli potrzebnych do odczytania wiadomości.
+    required_pixels = length * 8
+
+    # Sprawdzamy, czy wskazany zakres mieści się w obrazie.
+    if start + required_pixels > len(pixels):
         raise SteganographyError(
-            "Obraz jest zbyt mały, aby zawierać nagłówek wiadomości."
+            f"Brak wystarczającej liczby pikseli do odczytu. "
+            f"Wymagane: {required_pixels}, "
+            f"dostępne: {len(pixels) - start}."
         )
 
-    # Odczyt 32 bitów nagłówka.
-    header_bits = [_read_bit(pixel) for pixel in pixels[:HEADER_SIZE_BITS]]
-    header_bytes = _bits_to_bytes(header_bits)
+    # Odczytujemy najmniej znaczące bity kolejnych pikseli.
+    message_bits = []
 
-    message_length = int.from_bytes(header_bytes, byteorder="big")
+    for index in range(required_pixels):
 
-    capacity = image_capacity_bytes(image)
+        # Uwzględniamy przesunięcie początkowe.
+        pixel_index = start + index
 
-    if message_length > capacity:
-        raise SteganographyError(
-            "Nie znaleziono poprawnej wiadomości albo obraz został "
-            "zmodyfikowany. Odczytana długość przekracza pojemność obrazu."
-        )
+        # Pobieramy najmniej znaczący bit piksela.
+        bit = _read_bit(pixels[pixel_index])
 
-    # Liczba bitów właściwej wiadomości.
-    message_bits_count = message_length * 8
+        message_bits.append(bit)
 
-    # Wiadomość zaczyna się bezpośrednio za 32-bitowym nagłówkiem.
-    start = HEADER_SIZE_BITS
-    end = start + message_bits_count
-
-    message_bits = [
-        _read_bit(pixel)
-        for pixel in pixels[start:end]
-    ]
-
+    # Zamieniamy odczytane bity na bajty.
     message_bytes = _bits_to_bytes(message_bits)
 
+    # Dekodujemy bajty jako tekst UTF-8.
     try:
-        return message_bytes.decode("utf-8")
+        message = message_bytes.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise SteganographyError(
             "Odczytane dane nie są poprawnym tekstem UTF-8. "
-            "Obraz może nie zawierać wiadomości zapisanej przez tę aplikację."
+            "Sprawdź parametry start i length."
         ) from exc
+
+    return message
 
 
 def get_image_info(image_path):
