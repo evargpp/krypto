@@ -1,7 +1,29 @@
 
 import random
 import hashlib
+import argparse
 
+CZERWONY = "\033[31m"
+ZIELONY = "\033[32m"
+ZOLTY = "\033[33m"
+RESET = "\033[0m"
+
+def parse_arguments():
+    parser = argparse.ArgumentParser(
+        prog="rsa_sign",
+        description="Wykorzystywanie algorytmu RSA do podpisu cyfrowego",
+        epilog="Projekt zaliczeniowy Podstawy kryptografii, Bartosz Grabski 59233 '2026"
+    )
+
+    parser.add_argument(
+        "-M", "--message",
+        type=str,
+        default="To jest przykladowa1",
+        help="Wiadomość do zaszyfrowania (domyślnie: To jest przykladowa1 )",
+        dest="message",
+    )
+
+    return parser.parse_args()
 
 # ==================================================
 # 1. Generowanie liczb pierwszych
@@ -134,16 +156,13 @@ def verify_signature(message, signature, public_key):
 # ==================================================
 
 def main():
+    args = parse_arguments()
 
     # Wiadomość 20-znakowa
-    message = "To jest test RSA '26"
+    message = args.message
 
-    print("=" * 50)
-    print("WIADOMOŚĆ")
-    print("=" * 50)
-
-    print("Treść:", message)
-    print("Liczba znaków:", len(message))
+    print(f"{ZIELONY}INFO{RESET} Wiadomość: {message}.")
+    print(f"{ZIELONY}INFO{RESET} Liczba znaków: {len(message)}.")
 
     if len(message) != 20:
         raise ValueError("Wiadomość musi mieć dokładnie 20 znaków")
@@ -154,41 +173,26 @@ def main():
     # Generowanie pary kluczy B
     public_B, private_B = generate_keys()
 
-    print("\n" + "=" * 50)
-    print("PARA KLUCZY A")
-    print("=" * 50)
+    print(f"{ZIELONY}INFO{RESET} A Klucz publiczny: {public_A}.")
+    print(f"{ZIELONY}INFO{RESET} A Klucz prywatny: {private_A}.")
 
-    print("Klucz publiczny A:", public_A)
-    print("Klucz prywatny A:", private_A)
-
-    print("\n" + "=" * 50)
-    print("PARA KLUCZY B")
-    print("=" * 50)
-
-    print("Klucz publiczny B:", public_B)
-    print("Klucz prywatny B:", private_B)
+    print(f"{ZIELONY}INFO{RESET} B Klucz publiczny: {public_B}.")
+    print(f"{ZIELONY}INFO{RESET} B Klucz prywatny: {private_B}.")
 
     # Podpisanie wiadomości przez A i B
     signature_A = sign_message(message, private_A)
     signature_B = sign_message(message, private_B)
 
-    print("\n" + "=" * 50)
-    print("PODPISYWANIE WIADOMOŚCI")
-    print("=" * 50)
 
-    print("Podpis A:", signature_A)
-    print("Podpis B:", signature_B)
+    print(f"{ZIELONY}INFO{RESET} A Podpis: {signature_A}.")
+    print(f"{ZIELONY}INFO{RESET} B Podpis: {signature_B}.")
 
     # Weryfikacja podpisów
     verified_A = verify_signature(message, signature_A, public_A)
     verified_B = verify_signature(message, signature_B, public_B)
 
-    print("\n" + "=" * 50)
-    print("WERYFIKACJA WIADOMOŚCI")
-    print("=" * 50)
-
-    print("Weryfikacja podpisu A:", "POPRAWNA" if verified_A else "BŁĘDNA")
-    print("Weryfikacja podpisu B:", "POPRAWNA" if verified_B else "BŁĘDNA")
+    print(f"{ZIELONY}INFO{RESET} Weryfikacja podpisu A:", "POPRAWNA" if verified_A else "BŁĘDNA")
+    print(f"{ZIELONY}INFO{RESET} Weryfikacja podpisu B:", "POPRAWNA" if verified_B else "BŁĘDNA")
 
 
 if __name__ == "__main__":

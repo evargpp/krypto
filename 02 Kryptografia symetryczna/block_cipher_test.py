@@ -1,3 +1,4 @@
+import argparse
 from Crypto.Cipher import AES
 
 ROZMIAR_BLOKU = 16  # 128 bitów
@@ -6,6 +7,10 @@ ROZMIAR_BLOKU = 16  # 128 bitów
 KOLORY = ["\033[94m", "\033[92m", "\033[93m", "\033[95m", "\033[96m"]
 RESET = "\033[0m"
 
+CZERWONY = "\033[31m"
+ZIELONY = "\033[32m"
+ZOLTY = "\033[33m"
+RESET = "\033[0m"
 
 # =====================================================================
 # CZARNA SKRZYNKA: Pojedynczy blok AES w trybie ECB
@@ -175,24 +180,52 @@ def modyfikacje_szyfrogramu(szyfrogram):
     return wyniki
 
 
-# =====================================================================
-# GŁÓWNY PROGRAM
-# =====================================================================
-def main():
-    print("=== KONFIGURACJA PARAMETRÓW SZYFROWANIA ===")
-    klucz_str = input("Podaj 16-znakowy klucz [Enter = 'TajnyKlucz123456']: ") or "TajnyKlucz123456"
-    klucz = klucz_str.encode("utf-8")[:16].ljust(16, b"0")
+def parse_arguments():
+    parser = argparse.ArgumentParser(
+        prog="block_cipher_test.py",
+        description="Zapoznanie się z różnymi trybami pracy szyfratorów blokowych.",
+        epilog="Projekt zaliczeniowy Podstawy kryptografii, Bartosz Grabski 59233 '2026"
+    )
 
-    iv_str = input("Podaj 16-znakowy wektor IV dla CBC [Enter = 'WektorStartowy01']: ") or "WektorStartowy01"
-    iv = iv_str.encode("utf-8")[:16].ljust(16, b"0")
+    parser.add_argument(
+        "-k", "--key",
+        type=str,
+        default = "TajnyKlucz123456",
+        help="16to znakowy klucz do szyfrowania (domyślnie TajnyKlucz123456)",
+        dest="key",
+    )
 
-    nonce_wejscie = input("Podaj liczbę początkową Nonce dla CTR [Enter = 1000]: ") or "1000"
-    nonce = int(nonce_wejscie)
+    parser.add_argument(
+        "-IV", "--initial_value",
+        type=str,
+        default="WektorStartowy01",
+        help="Wektor startowy (domyślnie WektorStartowy01)",
+        dest="iv",
+    )
+
+    parser.add_argument(
+        "-N", "--nonce",
+        type=int,
+        default=1000,
+        help="Liczba początkowa nonce do CTR (domyślnie 1000)"
+    )
+
+    return parser.parse_args()
+
+if __name__ == "__main__":
+    args = parse_arguments()
+
+    klucz = args.key.encode("utf-8")[:16].ljust(16, b"0")
+    iv = args.iv.encode("utf-8")[:16].ljust(16, b"0")
+    nonce = int(args.nonce)
+
+    print(f"{ZIELONY}INFO{RESET} 16to znakowy klucz {klucz}")
+    print(f"{ZIELONY}INFO{RESET} Initial Value {iv}")
+    print(f"{ZIELONY}INFO{RESET} Nonce dla CTR {nonce}")
 
     # Punkt 9: Trzy rodzaje wiadomości wejściowych (każda ma min. 4 bloki = 64 bajty)
     wiadomosci_testowe = {
-        "1. Jednakowe znaki":
-    ,
+        "1. Jednakowe znaki": b"A" * 64,
         "2. Kolejne znaki alfabetu": b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz!@",
         "3. Prosty znany tekst": b"To jest tajna wiadomosc testowa przygotowana na zajecia z krypto",
     }
@@ -239,6 +272,3 @@ def main():
                 czytelny = "".join(chr(b) if 32 <= b <= 126 else "." for b in wynik_mod)
                 print(f"{opis_mod:<42} -> {czytelny}")
 
-
-if __name__ == "__main__":
-    main()
